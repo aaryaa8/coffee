@@ -131,7 +131,7 @@ function render() {
   renderCounts(shown.filter((c) => !c.running));
   renderRecords(shown.filter((c) => !c.running));
   /* The year-in-review link names the newest year with coffees, which is the one that page opens on. */
-  const newestYear = all.reduce((y, c) => (c.day.slice(0, 4) > y ? c.day.slice(0, 4) : y), "");
+  const newestYear = all.filter((c) => !c.running).reduce((y, c) => (c.day.slice(0, 4) > y ? c.day.slice(0, 4) : y), "");
   if (newestYear) $("year-title").textContent = `${newestYear} in coffee`;
 }
 

@@ -148,8 +148,11 @@ function render() {
   if (!summary) return;
   const s = summary;
   /* The picture is made ahead of the tap, so the share sheet opens straight from it (iOS only allows that). */
-  prepared = null;
-  picture(s).then((blob) => { if (summary === s) prepared = new File([blob], `${s.year}-in-coffee.png`, { type: "image/png" }); });
+  /* The last picture stays ready until the new one is drawn, so a tap during a refresh still shares at once. */
+  if (prepared && !prepared.name.startsWith(s.year)) prepared = null;
+  picture(s)
+    .then((blob) => { if (summary === s) prepared = new File([blob], `${s.year}-in-coffee.png`, { type: "image/png" }); })
+    .catch(() => { /* share() draws it on the tap instead */ });
 
   $("total").textContent = s.coffees;
   $("total-label").textContent = `coffees in ${s.year}`;
