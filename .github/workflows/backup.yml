@@ -1,0 +1,28 @@
+name: Back up the coffee log
+
+# Every Sunday, save the whole shared log (both Sip Logs and the rings' data) to the
+# `backups` branch: one dated file per run plus latest.json. Pushes to that branch
+# never deploy anything. Run it by hand from the Actions tab any time.
+on:
+  schedule:
+    - cron: "17 9 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Save the log to the backups branch
+        env:
+          API: https://coffee-api.aaryaa-kamdar.workers.dev
+        run: bash .github/scripts/backup.sh

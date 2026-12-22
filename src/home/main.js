@@ -129,6 +129,7 @@ function render() {
   else cap.textContent = "bean juice, bean juice";
   $("detail").textContent = "";
   renderCounts(shown.filter((c) => !c.running));
+  renderRecords(shown.filter((c) => !c.running));
 }
 
 function describe(c) {
@@ -149,6 +150,44 @@ function renderCounts(list) {
     [list.length ? fmtDur(total / list.length) : "–", "average drink time"],
   ];
   $("counted").innerHTML = items.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join("");
+}
+
+/* Personal bests for whatever the month menu shows. Built as text nodes, since drink and milk names can be typed in. */
+function renderRecords(list) {
+  const box = $("records");
+  box.textContent = "";
+  box.hidden = !list.length;
+  if (!list.length) return;
+  const plural = (n, w) => `${n} ${n === 1 ? w : `${w}s`}`;
+  const perDay = {};
+  list.forEach((c) => { perDay[c.day] = (perDay[c.day] || 0) + 1; });
+  const [bestDay, bestN] = Object.entries(perDay).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? 1 : -1))[0];
+  const longest = list.reduce((m, c) => (c.end - c.start > m.end - m.start ? c : m));
+  const top = (key) => {
+    const t = {};
+    list.forEach((c) => { const v = (c[key] || "").trim(); if (v) t[v] = (t[v] || 0) + 1; });
+    return Object.entries(t).sort((a, b) => b[1] - a[1])[0];
+  };
+  const fav = top("drink"), milk = top("milk");
+  const rows = [
+    ["most in a day", `${plural(bestN, "coffee")}, ${dateLabel(bestDay)}`],
+    ["longest sip", `${fmtDur((longest.end - longest.start) / 60000)}, ${longest.drink}`],
+    ["favorite", `${fav[0]} × ${fav[1]}`],
+    milk && ["go-to milk", `${milk[0]}, ${plural(milk[1], "coffee")}`],
+  ].filter(Boolean);
+  const title = document.createElement("p");
+  title.className = "records-title";
+  title.textContent = "records";
+  box.append(title);
+  for (const [label, value] of rows) {
+    const row = document.createElement("div");
+    row.className = "record";
+    const l = document.createElement("span"), v = document.createElement("span");
+    l.textContent = label;
+    v.textContent = value;
+    row.append(l, v);
+    box.append(row);
+  }
 }
 
 async function load() {

@@ -36,6 +36,11 @@
       .counted { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 16px 12px; margin: 28px 0 0; padding: 18px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
       .counted b { display: block; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
       .counted span { font-size: 12px; color: var(--dim); }
+      .records { margin: 28px 0 0; }
+      .records-title { font-size: 12px; color: var(--dim); margin: 0 0 4px; }
+      .record { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--rule); font-size: 14px; }
+      .record span:first-child { color: var(--dim); }
+      .record span:last-child { text-align: right; }
     </style>
   </head>
   <body>
@@ -66,6 +71,7 @@
       <p class="caption" id="caption"></p>
       <p class="status" id="status" role="status"></p>
       <div class="counted" id="counted"></div>
+      <section class="records" id="records" aria-label="records" hidden></section>
     </main>
     <script type="module" src="/src/home/main.js"></script>
   </body>

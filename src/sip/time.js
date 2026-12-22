@@ -29,6 +29,9 @@ export function shiftDay(key, n) {
 export const weekdayShort = (key) =>
   new Date(`${key}T12:00:00Z`).toLocaleDateString([], { weekday: "short", timeZone: "UTC" });
 
+export const monthDay = (key) =>
+  new Date(`${key}T12:00:00Z`).toLocaleDateString([], { month: "short", day: "numeric", timeZone: "UTC" });
+
 export const dateLabel = (key) =>
   new Date(`${key}T12:00:00Z`).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 

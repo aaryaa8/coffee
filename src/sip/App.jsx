@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { store } from "./store/index.js";
 import { newId } from "./store/model.js";
 import { getMe, setMe as saveMe, getCache, setCache } from "./device.js";
-import { deviceTz, dayKey, shiftDay, weekdayShort, dateLabel, fmtTime, fmtTime24, tzShort, zonedTime } from "./time.js";
+import { deviceTz, dayKey, shiftDay, weekdayShort, dateLabel, monthDay, fmtTime, fmtTime24, tzShort, zonedTime } from "./time.js";
 import { toCsv, downloadCsv } from "./csv.js";
 
 /* ---------- palette ----------
@@ -271,6 +271,11 @@ function LogTab({ me, names, active, entries, drinks, act, flash, onSaved }) {
   });
 
   const todayCount = entries.filter((e) => e.who === me && entryDay(e) === dayKey(now)).length;
+  /* The newest coffee of mine, ready to start again in one tap. */
+  const last = entries.reduce((best, e) => (e.who === me && (!best || e.start > best.start) ? e : best), null);
+  const again = once(async () => {
+    await act("startSip", me, { drink: last.drink, oz: last.oz, shots: last.shots, milk: last.milk || "", sweetener: last.sweetener || "", start: Date.now(), tz: deviceTz() });
+  });
 
   const noteInput = (
     <input
@@ -354,6 +359,16 @@ function LogTab({ me, names, active, entries, drinks, act, flash, onSaved }) {
   return (
     <div style={{ padding: 16 }}>
       {friendBanner}
+      {last && (
+        <div style={{ marginBottom: 14 }}>
+          <Big tone="ghost" onClick={again} disabled={busy}>
+            Same as last time
+            <span style={{ display: "block", fontSize: 13, fontWeight: 400, color: C.dim, marginTop: 2 }}>
+              {last.drink} · {last.oz} oz · {plural(last.shots, "shot")}{extras(last) ? ` · ${extras(last)}` : ""}
+            </span>
+          </Big>
+        </div>
+      )}
       <div style={{ color: C.dim, fontSize: 15 }}>
         {todayCount === 0 ? "No coffees logged today yet." : `${todayCount} ${todayCount === 1 ? "coffee" : "coffees"} logged today.`}
       </div>
@@ -575,6 +590,26 @@ const navButton = {
   color: C.ink, fontFamily: FONT, fontSize: 20, lineHeight: 1, cursor: "pointer",
 };
 
+/* The bar at the top of Today and Week: ‹ and › step back and forward, the pill shows where you are
+   and opens the phone's calendar. `back` counts steps back from now; picking a date converts it to steps. */
+function DateBar({ title, back, maxBack, onBack, unit, pickedToBack }) {
+  const mineToday = dayKey(Date.now());
+  const pickValue = shiftDay(mineToday, -back * (unit === "week" ? 7 : 1));
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
+      <button aria-label={`Previous ${unit}`} onClick={() => onBack(back + 1)} disabled={back >= maxBack} style={{ ...navButton, opacity: back >= maxBack ? 0.35 : 1 }}>‹</button>
+      <label style={{ flex: 1, position: "relative", display: "flex", justifyContent: "center", alignItems: "center", gap: 8, minHeight: 44, borderRadius: 999, border: `1px solid ${C.edge}`, cursor: "pointer" }}>
+        <span style={{ ...DISPLAY, fontSize: 22, lineHeight: 1 }}>{title}</span>
+        <svg width="10" height="7" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke={C.espresso} strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        <input type="date" aria-label={unit === "week" ? "Pick a day in the week" : "Pick a day"} value={pickValue} max={mineToday}
+          onChange={(ev) => { if (ev.target.value) onBack(Math.min(Math.max(0, pickedToBack(daysBetween(ev.target.value, mineToday))), Math.max(maxBack, 0))); }}
+          style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer" }} />
+      </label>
+      <button aria-label={`Next ${unit}`} onClick={() => onBack(Math.max(0, back - 1))} disabled={back === 0} style={{ ...navButton, opacity: back === 0 ? 0.35 : 1 }}>›</button>
+    </div>
+  );
+}
+
 /* Today by default; the arrows and the date pill step back to any earlier day, where every coffee can be edited.
    Days line up per person, so "3 days ago" is three days before each person's own today. */
 function TodayTab({ entries, names, settings, drinks, onDelete, onUpdate }) {
@@ -589,17 +624,7 @@ function TodayTab({ entries, names, settings, drinks, onDelete, onUpdate }) {
   const title = back === 0 ? "Today" : back === 1 ? "Yesterday" : dateLabel(viewDay);
   return (
     <div style={{ padding: 16 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
-        <button aria-label="Previous day" onClick={() => setBack((b) => b + 1)} disabled={back >= maxBack} style={{ ...navButton, opacity: back >= maxBack ? 0.35 : 1 }}>‹</button>
-        <label style={{ flex: 1, position: "relative", display: "flex", justifyContent: "center", alignItems: "center", gap: 8, minHeight: 44, borderRadius: 999, border: `1px solid ${C.edge}`, cursor: "pointer" }}>
-          <span style={{ ...DISPLAY, fontSize: 22, lineHeight: 1 }}>{title}</span>
-          <svg width="10" height="7" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke={C.espresso} strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          <input type="date" aria-label="Pick a day" value={viewDay} max={mineToday}
-            onChange={(ev) => { if (ev.target.value) setBack(Math.min(Math.max(0, daysBetween(ev.target.value, mineToday)), Math.max(maxBack, 0))); }}
-            style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer" }} />
-        </label>
-        <button aria-label="Next day" onClick={() => setBack((b) => Math.max(0, b - 1))} disabled={back === 0} style={{ ...navButton, opacity: back === 0 ? 0.35 : 1 }}>›</button>
-      </div>
+      <DateBar title={title} back={back} maxBack={maxBack} onBack={setBack} unit="day" pickedToBack={(d) => d} />
       <div style={{ display: "flex", gap: 10 }}>
         {PAIR.map((k) => {
           const theirs = list.filter((e) => e.who === k);
@@ -635,29 +660,35 @@ function WeekTab({ entries, names, settings, drinks, saveNames, removeDrink, fla
   const n2 = draft ? draft[1] : nameOf(names, FRIEND);
   const edit = (i, v) => setDraft((d) => { const next = [...(d || [n1, n2])]; next[i] = v; return next; });
   const [csv, setCsv] = useState("");
+  const [weeksBack, setWeeksBack] = useState(0);
 
-  /* Seven calendar days per person, each ending on that person's own today. */
+  /* Seven calendar days per person, each ending on that person's own today, or that many weeks earlier. */
   const now = Date.now();
   const today = todays(settings, now);
   const viewerToday = dayKey(now);
+  const shift = weeksBack * 7;
+  const maxWeeks = Math.floor(entries.reduce((m, e) => Math.max(m, daysBetween(entryDay(e), today[e.who])), 0) / 7);
+  const weekTitle = weeksBack === 0 ? "This week" : weeksBack === 1 ? "Last week"
+    : `${monthDay(shiftDay(viewerToday, -shift - 6))} to ${monthDay(shiftDay(viewerToday, -shift))}`;
+  const which = weeksBack === 0 ? "this week" : "that week";
   const windows = useMemo(() => {
     const w = Object.fromEntries(PAIR.map((k) => [k, new Set()]));
-    for (let i = 0; i < 7; i++) PAIR.forEach((k) => w[k].add(shiftDay(today[k], -i)));
+    for (let i = 0; i < 7; i++) PAIR.forEach((k) => w[k].add(shiftDay(today[k], -shift - i)));
     return w;
-  }, [today.p1, today[FRIEND]]);
+  }, [today.p1, today[FRIEND], shift]);
   const wk = useMemo(() => entries.filter((e) => windows[e.who].has(entryDay(e))), [entries, windows]);
 
   const days = useMemo(() => {
     const out = [];
     for (let i = 6; i >= 0; i--) {
-      const key = shiftDay(viewerToday, -i);
+      const key = shiftDay(viewerToday, -shift - i);
       out.push({
         key, short: weekdayShort(key),
-        ...Object.fromEntries(PAIR.map((k) => [k, wk.filter((e) => e.who === k && entryDay(e) === shiftDay(today[k], -i)).length])),
+        ...Object.fromEntries(PAIR.map((k) => [k, wk.filter((e) => e.who === k && entryDay(e) === shiftDay(today[k], -shift - i)).length])),
       });
     }
     return out;
-  }, [wk, viewerToday, today.p1, today[FRIEND]]);
+  }, [wk, viewerToday, today.p1, today[FRIEND], shift]);
   const maxDay = Math.max(1, ...days.map((d) => Math.max(...PAIR.map((k) => d[k]))));
   /* Whole-cup ticks: every cup up to 6, then about four evenly spaced steps. */
   const PLOT = 96;
@@ -697,6 +728,7 @@ function WeekTab({ entries, names, settings, drinks, saveNames, removeDrink, fla
 
   return (
     <div style={{ padding: 16 }}>
+      <DateBar title={weekTitle} back={weeksBack} maxBack={maxWeeks} onBack={setWeeksBack} unit="week" pickedToBack={(d) => Math.floor(d / 7)} />
       <div style={{ display: "flex", gap: 10 }}>
         {PAIR.map((k) => {
           const theirs = wk.filter((e) => e.who === k);
@@ -705,7 +737,7 @@ function WeekTab({ entries, names, settings, drinks, saveNames, removeDrink, fla
             <div key={k} style={{ ...card, flex: 1, minWidth: 0 }}>
               <div style={{ color: C.dim, fontSize: 14, fontWeight: 500 }}><span style={dot(PCOL[k])} />{nameOf(names, k)}</div>
               <div style={{ ...DISPLAY, fontSize: 40, fontVariantNumeric: "tabular-nums" }}>{theirs.length}</div>
-              <div style={{ color: C.dim, fontSize: 13 }}>coffees this week</div>
+              <div style={{ color: C.dim, fontSize: 13 }}>coffees {which}</div>
               <div style={{ fontSize: 13, marginTop: 8, lineHeight: 1.5 }}>
                 Avg sip: <b>{fmtDur(avg(durs))}</b><br />
                 Longest: <b>{durs.length ? fmtDur(Math.max(...durs)) : "–"}</b><br />
@@ -753,7 +785,7 @@ function WeekTab({ entries, names, settings, drinks, saveNames, removeDrink, fla
       <div style={{ ...card, marginTop: 14, display: "flex", alignItems: "baseline", gap: 10 }}>
         <span style={{ ...DISPLAY, fontSize: 32, fontVariantNumeric: "tabular-nums" }}>{together}</span>
         <span style={{ fontSize: 14, color: C.dim }}>
-          {together === 1 ? "time you sipped together this week" : "times you sipped together this week"}
+          {together === 1 ? `time you sipped together ${which}` : `times you sipped together ${which}`}
         </span>
       </div>
 
