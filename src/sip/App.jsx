@@ -104,13 +104,17 @@ function Chip({ on, children, onClick, wide }) {
   );
 }
 
-function Big({ children, onClick, tone = "green", disabled }) {
+function Big({ children, onClick, tone = "green", disabled, href }) {
   const bg = tone === "green" ? C.espresso : tone === "caramel" ? C.caramel : "transparent";
+  /* With href it is a link that looks the same, for leaving the app (the year in review). */
+  const Tag = href ? "a" : "button";
   return (
-    <button
+    <Tag
+      href={href}
       onClick={onClick}
-      disabled={disabled}
+      disabled={href ? undefined : disabled}
       style={{
+        ...(href ? { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", boxSizing: "border-box", textDecoration: "none" } : {}),
         width: "100%", minHeight: 56, borderRadius: 14, border: tone === "ghost" ? `1px solid ${C.edge}` : "none",
         background: bg, color: tone === "ghost" ? C.ink : tone === "caramel" ? C.ink : C.oat,
         fontFamily: FONT, fontSize: 17, fontWeight: 600, cursor: disabled ? "not-allowed" : "pointer",
@@ -118,7 +122,7 @@ function Big({ children, onClick, tone = "green", disabled }) {
       }}
     >
       {children}
-    </button>
+    </Tag>
   );
 }
 
@@ -681,7 +685,7 @@ function TodayTab({ entries, names, settings, drinks, onDelete, onUpdate }) {
 }
 
 /* ---------- Week tab ---------- */
-function WeekTab({ entries, names, settings, drinks, saveNames, removeDrink, flash }) {
+function WeekTab({ me, entries, names, settings, drinks, saveNames, removeDrink, flash }) {
   /* The name fields follow saved changes from the other phone until you start typing. */
   const [draft, setDraft] = useState(null);
   const n1 = draft ? draft[0] : nameOf(names, "p1");
@@ -699,6 +703,8 @@ function WeekTab({ entries, names, settings, drinks, saveNames, removeDrink, fla
   const weekTitle = weeksBack === 0 ? "This week" : weeksBack === 1 ? "Last week"
     : `${monthDay(shiftDay(viewerToday, -shift - 6))} to ${monthDay(shiftDay(viewerToday, -shift))}`;
   const which = weeksBack === 0 ? "this week" : "that week";
+  /* The newest year with a coffee of mine, the one the year in review opens on. */
+  const yearOf = entries.reduce((y, e) => (e.who === me && entryDay(e).slice(0, 4) > y ? entryDay(e).slice(0, 4) : y), "");
   const windows = useMemo(() => {
     const w = Object.fromEntries(PAIR.map((k) => [k, new Set()]));
     for (let i = 0; i < 7; i++) PAIR.forEach((k) => w[k].add(shiftDay(today[k], -shift - i)));
@@ -816,6 +822,15 @@ function WeekTab({ entries, names, settings, drinks, saveNames, removeDrink, fla
           {together === 1 ? `time you sipped together ${which}` : `times you sipped together ${which}`}
         </span>
       </div>
+
+      {yearOf && (
+        <div style={{ marginTop: 14 }}>
+          <Big tone="ghost" href={`/year/?who=${me}&back=${FRIEND === "p3" ? "viva" : "sip"}`}>
+            {yearOf} in coffee
+            <span style={{ display: "block", fontSize: 13, fontWeight: 400, color: C.dim, marginTop: 2 }}>a year of bean juice</span>
+          </Big>
+        </div>
+      )}
 
       <div style={label}>How long each drink takes</div>
       {byDrink.length === 0 ? (
@@ -1013,7 +1028,7 @@ export default function App() {
       )}
       {tab === "log" && <LogTab me={me} names={names} active={active} entries={entries} drinks={drinks} cheers={data.cheers} act={act} flash={flash} onSaved={() => setTab("today")} />}
       {tab === "today" && <TodayTab entries={entries} names={names} settings={settings} drinks={drinks} onDelete={deleteEntry} onUpdate={updateEntry} />}
-      {tab === "week" && <WeekTab entries={entries} names={names} settings={settings} drinks={drinks} saveNames={saveNames} removeDrink={removeDrink} flash={flash} />}
+      {tab === "week" && <WeekTab me={me} entries={entries} names={names} settings={settings} drinks={drinks} saveNames={saveNames} removeDrink={removeDrink} flash={flash} />}
 
       {toast && (
         <div role="status" style={{ position: "fixed", left: 16, right: 16, bottom: 92, maxWidth: 448, margin: "0 auto", background: C.ink, color: C.oat, padding: toast.action ? "4px 8px 4px 16px" : "12px 16px", borderRadius: 12, fontSize: 15, textAlign: toast.action ? "left" : "center", display: "flex", alignItems: "center", justifyContent: toast.action ? "space-between" : "center", gap: 12 }}>

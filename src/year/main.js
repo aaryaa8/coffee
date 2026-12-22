@@ -7,8 +7,12 @@ import { dayKey, deviceTz, streaks, fmtTime } from "../sip/time.js";
    because drink and milk names can be typed in. */
 
 const API = import.meta.env.VITE_SIP_API || "https://coffee-api.aaryaa-kamdar.workers.dev";
-const ME = "p1";
-const FRIENDS = [["p2", 1, "Maitha"], ["p3", 2, "Viva"]];
+/* Whose year: Aaryaa by default (the coffee home page), or ?who=p2 / ?who=p3 from Sip Log.
+   Friends only ever see sips shared with Aaryaa, as in their own Sip Log. */
+const params = new URLSearchParams(location.search);
+const ME = ["p1", "p2", "p3"].includes(params.get("who")) ? params.get("who") : "p1";
+const FRIENDS = ME === "p1" ? [["p2", 1, "Maitha"], ["p3", 2, "Viva"]] : [["p1", 0, "Aaryaa"]];
+const BACK = { sip: ["/sip/", "Back to Sip Log"], viva: ["/sip/viva/", "Back to Sip Log"] }[params.get("back")] || ["/", "Back to coffee"];
 const NS = "http://www.w3.org/2000/svg";
 const C = { oat: "#F5EFE4", latte: "#DCC6AB", caramel: "#B98D70", espresso: "#654735", ink: "#29241F", rule: "rgba(41,36,31,.14)", dim: "rgba(41,36,31,.68)" };
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -24,6 +28,8 @@ let prepared = null;
 const dateLabel = (key) => new Date(`${key}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const myTz = () => data?.settings?.tz?.[ME] || deviceTz();
 const tzOf = (e) => e.tz || myTz();
+/* "2026 in coffee" on Aaryaa's own page, "Maitha's 2026 in coffee" on a friend's. */
+const heading = (y) => (ME === "p1" ? `${y} in coffee` : `${nameOf(ME === "p2" ? 1 : 2, ME === "p2" ? "Maitha" : "Viva")}'s ${y} in coffee`);
 const plural = (n, w) => `${n} ${n === 1 ? w : `${w}s`}`;
 const minuteOfDay = (ms, tz) => {
   const [h, m] = new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: tz }).split(":").map(Number);
@@ -133,15 +139,15 @@ function render() {
   /* Opens on the newest year with coffees, so in early January it still shows the year just finished. */
   const newest = years[0] || dayKey(Date.now(), myTz()).slice(0, 4);
   if (!years.length) years.push(newest);
-  if (!year) year = new URLSearchParams(location.search).get("y") || newest;
+  if (!year) year = params.get("y") || newest;
   if (!years.includes(year)) year = newest;
   const sel = $("year");
   sel.textContent = "";
   years.forEach((y) => { const o = document.createElement("option"); o.value = y; o.textContent = y; sel.append(o); });
   sel.value = year;
 
-  document.title = `${year} in coffee`;
-  $("title").textContent = `${year} in coffee`;
+  document.title = heading(year);
+  $("title").textContent = heading(year);
   summary = summarize(year);
   $("review").hidden = !summary;
   $("status").textContent = summary ? "" : `There are no coffees in ${year} yet.`;
@@ -192,7 +198,7 @@ async function picture(s) {
   const g = cv.getContext("2d");
   const font = (w, px) => `${w} ${px}px "Oswald Variable", "Arial Narrow", sans-serif`;
   g.fillStyle = C.oat; g.fillRect(0, 0, W, H);
-  g.fillStyle = C.ink; g.font = font(700, 88); g.fillText(`${s.year} in coffee`, P, 190);
+  g.fillStyle = C.ink; g.font = font(700, 88); g.fillText(heading(s.year), P, 190);
   g.font = font(700, 300); g.fillText(String(s.coffees), P - 8, 500);
   g.fillStyle = C.dim; g.font = font(400, 44); g.fillText(`coffees, ${s.liters} L, ${s.shots} shots`, P, 575);
   const lines = [
@@ -224,7 +230,7 @@ async function share() {
   if (!summary) return;
   const file = prepared || new File([await picture(summary)], `${summary.year}-in-coffee.png`, { type: "image/png" });
   try {
-    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: `${summary.year} in coffee` }); return; }
+    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: heading(summary.year) }); return; }
   } catch (e) {
     if (e?.name === "AbortError") return;
   }
@@ -245,6 +251,8 @@ async function load() {
   }
 }
 
+$("home").href = BACK[0];
+$("home").setAttribute("aria-label", BACK[1]);
 $("year").addEventListener("change", (ev) => { year = ev.target.value; render(); });
 $("share").addEventListener("click", share);
 load();
