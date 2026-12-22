@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { store } from "./store/index.js";
 import { newId } from "./store/model.js";
 import { getMe, setMe as saveMe, getCache, setCache } from "./device.js";
-import { deviceTz, dayKey, shiftDay, weekdayShort, dateLabel, monthDay, fmtTime, fmtTime24, tzShort, zonedTime } from "./time.js";
+import { deviceTz, dayKey, shiftDay, weekdayShort, dateLabel, monthDay, streaks, fmtTime, fmtTime24, tzShort, zonedTime } from "./time.js";
 import { toCsv, downloadCsv } from "./csv.js";
 
 /* ---------- palette ----------
@@ -164,7 +164,7 @@ function Setup({ onSave }) {
 }
 
 /* ---------- Log tab ---------- */
-function LogTab({ me, names, active, entries, drinks, act, flash, onSaved }) {
+function LogTab({ me, names, active, entries, drinks, cheers, act, flash, onSaved }) {
   const mine = active[me];
   const otherKey = me === "p1" ? FRIEND : "p1";
   const theirs = active[otherKey];
@@ -290,6 +290,27 @@ function LogTab({ me, names, active, entries, drinks, act, flash, onSaved }) {
   );
 
   const theirClock = theirs && fmtClock(Math.max(0, Math.floor((now - theirs.start) / 1000)));
+  /* Cheers: a tap on the friend's banner; a cheers for me shows until I answer or close it, for up to 12 hours. */
+  const [seenTick, setSeenTick] = useState(0);
+  const seenKey = (from) => `sip:cheers-seen:${me}:${from}`;
+  const seenAt = (from) => { try { return Number(localStorage.getItem(seenKey(from))) || 0; } catch { return 0; } };
+  const markSeen = (c) => { try { localStorage.setItem(seenKey(c.from), String(c.at)); } catch { /* ignore */ } setSeenTick((t) => t + 1); };
+  const incoming = seenTick >= 0 && (cheers || []).find((c) => c.to === me && PAIR.includes(c.from) && now - c.at < 12 * 3600e3 && c.at > seenAt(c.from));
+  const sendCheers = once(async () => {
+    if (await act("cheers", me, otherKey)) flash(`Cheers sent to ${nameOf(names, otherKey)}`);
+  });
+  const cheersBack = once(async () => {
+    if (await act("cheers", me, incoming.from)) { flash(`Cheers sent to ${nameOf(names, incoming.from)}`); markSeen(incoming); }
+  });
+  const pill = { flex: "0 0 auto", minHeight: 44, padding: "0 14px", borderRadius: 999, border: `1px solid ${C.edge}`, background: "transparent", color: C.ink, fontFamily: FONT, fontSize: 15, fontWeight: 500, cursor: "pointer" };
+  const cheersBanner = incoming && (
+    <div style={{ ...card, background: C.latte, border: "none", marginBottom: 14, display: "flex", alignItems: "center", gap: 10 }}>
+      <span style={{ fontSize: 15, flex: 1 }}><b>{nameOf(names, incoming.from)}</b> says cheers ☕</span>
+      <button onClick={cheersBack} disabled={busy} style={pill}>cheers back</button>
+      <button onClick={() => markSeen(incoming)} aria-label="Close" style={{ ...pill, width: 44, padding: 0, border: "none", fontSize: 18 }}>×</button>
+    </div>
+  );
+
   const friendBanner = theirs && (
     <div style={{ ...card, background: C.latte, border: "none", marginBottom: 14, display: "flex", alignItems: "center", gap: 10 }}>
       <span className="pulse" style={{ width: 10, height: 10, flex: "0 0 10px", borderRadius: 5, background: PCOL[otherKey] }} />
@@ -302,6 +323,7 @@ function LogTab({ me, names, active, entries, drinks, act, flash, onSaved }) {
           <b>{nameOf(names, otherKey)}</b> is sipping {theirs.drink} · {theirClock}
         </span>
       )}
+      <button onClick={sendCheers} disabled={busy} style={{ ...pill, marginLeft: "auto" }} aria-label={`Say cheers to ${nameOf(names, otherKey)}`}>cheers</button>
     </div>
   );
 
@@ -310,6 +332,7 @@ function LogTab({ me, names, active, entries, drinks, act, flash, onSaved }) {
     const secs = Math.max(0, Math.floor((now - mine.start) / 1000));
     return (
       <div style={{ padding: 16 }}>
+        {cheersBanner}
         {friendBanner}
         <div style={{ ...card, textAlign: "center", padding: "28px 16px" }}>
           <Cup steam size={72} />
@@ -358,6 +381,7 @@ function LogTab({ me, names, active, entries, drinks, act, flash, onSaved }) {
   /* new coffee form */
   return (
     <div style={{ padding: 16 }}>
+      {cheersBanner}
       {friendBanner}
       {last && (
         <div style={{ marginBottom: 14 }}>
@@ -622,6 +646,7 @@ function TodayTab({ entries, names, settings, drinks, onDelete, onUpdate }) {
   const list = entries.filter((e) => entryDay(e) === day[e.who]);
   const maxBack = entries.reduce((m, e) => Math.max(m, daysBetween(entryDay(e), today[e.who])), 0);
   const title = back === 0 ? "Today" : back === 1 ? "Yesterday" : dateLabel(viewDay);
+  const streak = Object.fromEntries(PAIR.map((k) => [k, streaks(entries.filter((e) => e.who === k).map(entryDay), today[k]).current]));
   return (
     <div style={{ padding: 16 }}>
       <DateBar title={title} back={back} maxBack={maxBack} onBack={setBack} unit="day" pickedToBack={(d) => d} />
@@ -635,6 +660,9 @@ function TodayTab({ entries, names, settings, drinks, onDelete, onUpdate }) {
               <div style={{ color: C.dim, fontSize: 13 }}>
                 {theirs.reduce((a, e) => a + e.oz, 0)} oz · {plural(theirs.reduce((a, e) => a + e.shots, 0), "shot")}
               </div>
+              {back === 0 && streak[k] >= 2 && (
+                <div style={{ color: C.dim, fontSize: 12, marginTop: 6 }}>{streak[k]}-day streak</div>
+              )}
               {day[k] !== viewDay && (
                 <div style={{ color: C.dim, fontSize: 12, marginTop: 6 }}>{back === 0 ? "Their today" : "Their day"}: {dateLabel(day[k])}</div>
               )}
@@ -983,7 +1011,7 @@ export default function App() {
           Can't reach the coffee log right now, so you're seeing this phone's copy from {fmtTime(offlineSince)}. Saving works again once the connection is back.
         </div>
       )}
-      {tab === "log" && <LogTab me={me} names={names} active={active} entries={entries} drinks={drinks} act={act} flash={flash} onSaved={() => setTab("today")} />}
+      {tab === "log" && <LogTab me={me} names={names} active={active} entries={entries} drinks={drinks} cheers={data.cheers} act={act} flash={flash} onSaved={() => setTab("today")} />}
       {tab === "today" && <TodayTab entries={entries} names={names} settings={settings} drinks={drinks} onDelete={deleteEntry} onUpdate={updateEntry} />}
       {tab === "week" && <WeekTab entries={entries} names={names} settings={settings} drinks={drinks} saveNames={saveNames} removeDrink={removeDrink} flash={flash} />}
 

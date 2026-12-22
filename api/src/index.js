@@ -73,15 +73,17 @@ export class SipLog extends DurableObject {
   }
 
   async state() {
-    const [fixed, entries] = await Promise.all([
+    const [fixed, entries, cheers] = await Promise.all([
       this.ctx.storage.get(["settings", "active:p1", "active:p2", "active:p3", "drinks"]),
       this.ctx.storage.list({ prefix: "entry:" }),
+      this.ctx.storage.list({ prefix: "cheer:" }),
     ]);
     return {
       settings: fixed.get("settings") ?? null,
       active: { p1: fixed.get("active:p1") ?? null, p2: fixed.get("active:p2") ?? null, p3: fixed.get("active:p3") ?? null },
       entries: [...entries.values()],
       drinks: fixed.get("drinks") ?? [],
+      cheers: [...cheers.values()],
     };
   }
 
@@ -149,6 +151,14 @@ export class SipLog extends DurableObject {
       case "removeDrink": {
         if (!isStr(args[0], 24)) return bad("unknown drink");
         await s.put("drinks", ((await s.get("drinks")) || []).filter((x) => !sameName(x.name, args[0])));
+        return { ok: true };
+      }
+      case "cheers": {
+        /* A friend taps "cheers" on the other person's sip. Every pair includes p1, so exactly one side is p1.
+           The newest cheers from one person to another replaces the last. */
+        const [from, to] = args;
+        if (!WHO.has(from) || !WHO.has(to) || from === to || (from === "p1") === (to === "p1")) return bad("unknown friends");
+        await s.put(`cheer:${to}:${from}`, { from, to, at: Date.now() });
         return { ok: true };
       }
       case "deleteEntry": {

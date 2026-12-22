@@ -68,3 +68,19 @@ export function zonedTime(key, hhmm, tz) {
   const first = wall - tzOffset(wall, tz);
   return wall - tzOffset(first, tz);
 }
+
+/** Runs of consecutive days with at least one coffee. `current` counts back from today,
+    or from yesterday when today has none yet, so a streak survives until the day is over. */
+export function streaks(dayKeys, today) {
+  const days = new Set(dayKeys);
+  let longest = 0;
+  for (const d of days) {
+    if (days.has(shiftDay(d, -1))) continue;
+    let n = 1;
+    while (days.has(shiftDay(d, n))) n++;
+    longest = Math.max(longest, n);
+  }
+  let current = 0;
+  for (let d = days.has(today) ? today : shiftDay(today, -1); days.has(d); d = shiftDay(d, -1)) current++;
+  return { current, longest };
+}

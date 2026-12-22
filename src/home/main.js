@@ -1,5 +1,5 @@
 import "@fontsource-variable/oswald/wght.css";
-import { dayKey, shiftDay, fmtTime, deviceTz } from "../sip/time.js";
+import { dayKey, shiftDay, fmtTime, deviceTz, streaks } from "../sip/time.js";
 
 /* ---------- Coffee rings ----------
    Aaryaa's coffees from the Sip Log, drawn on a 24-hour clock in her own time, midnight at the top.
@@ -130,6 +130,9 @@ function render() {
   $("detail").textContent = "";
   renderCounts(shown.filter((c) => !c.running));
   renderRecords(shown.filter((c) => !c.running));
+  /* The year-in-review link names the newest year with coffees, which is the one that page opens on. */
+  const newestYear = all.reduce((y, c) => (c.day.slice(0, 4) > y ? c.day.slice(0, 4) : y), "");
+  if (newestYear) $("year-title").textContent = `${newestYear} in coffee`;
 }
 
 function describe(c) {
@@ -169,11 +172,13 @@ function renderRecords(list) {
     return Object.entries(t).sort((a, b) => b[1] - a[1])[0];
   };
   const fav = top("drink"), milk = top("milk");
+  const { longest: streak } = streaks(list.map((c) => c.day), dayKey(Date.now(), myTz()));
   const rows = [
     ["most in a day", `${plural(bestN, "coffee")}, ${dateLabel(bestDay)}`],
     ["longest sip", `${fmtDur((longest.end - longest.start) / 60000)}, ${longest.drink}`],
     ["favorite", `${fav[0]} × ${fav[1]}`],
     milk && ["go-to milk", `${milk[0]}, ${plural(milk[1], "coffee")}`],
+    streak >= 2 && ["longest streak", `${streak} days in a row`],
   ].filter(Boolean);
   const title = document.createElement("p");
   title.className = "records-title";
