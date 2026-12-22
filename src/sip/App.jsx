@@ -239,18 +239,21 @@ function LogTab({ me, names, active, entries, drinks, act, flash, onSaved }) {
   };
   const finish = once(() => finishAt(Date.now()));
 
-  /* For a sip left running: the chosen clock time, on the most recent day it has happened. */
+  /* For a sip left running: the chosen clock time, on the most recent day it has happened.
+     The field starts at 20 minutes after the sip began, so one tap finishes a forgotten sip. */
+  const earlierValue = earlierAt || (mine ? fmtTime24(mine.start + 20 * 60000, mine.tz || deviceTz()) : "");
   const finishEarlier = once(async () => {
     const tz = mine.tz || deviceTz();
     const t0 = Date.now();
-    let t = zonedTime(dayKey(t0, tz), earlierAt, tz);
+    /* Untouched, the field means exactly 20 minutes after the start, whatever day that was. */
+    let t = earlierAt ? zonedTime(dayKey(t0, tz), earlierAt, tz) : mine.start + 20 * 60000;
     if (t > t0) t -= 86400000;
-    if (!earlierAt || isNaN(t) || t <= mine.start) { flash(`Pick a time after you started at ${fmtTime(mine.start, tz)}.`); return; }
+    if (!earlierValue || isNaN(t) || t <= mine.start) { flash(`Pick a time after you started at ${fmtTime(mine.start, tz)}.`); return; }
     await finishAt(t);
   });
 
   const cancel = once(async () => {
-    if (await act("cancelSip", me)) setConfirmCancel(false);
+    if (await act("cancelSip", me)) { setConfirmCancel(false); setEarlierAt(""); }
   });
 
   const savePast = once(async () => {
@@ -320,10 +323,10 @@ function LogTab({ me, names, active, entries, drinks, act, flash, onSaved }) {
               This sip has been running for {fmtDur(secs / 60)}. If you finished earlier, pick the time.
             </div>
             <div style={{ display: "flex", gap: 8, alignItems: "stretch" }}>
-              <input type="time" value={earlierAt} onChange={(e) => setEarlierAt(e.target.value)} aria-label="Time you finished"
+              <input type="time" value={earlierValue} onChange={(e) => setEarlierAt(e.target.value)} aria-label="Time you finished"
                 style={{ ...timeInput, marginTop: 0, flex: 1, minWidth: 0, borderColor: C.edge }} />
-              <button onClick={finishEarlier} disabled={busy || !earlierAt}
-                style={{ flex: "0 0 auto", minHeight: 48, padding: "0 16px", borderRadius: 12, border: "none", background: C.ink, color: C.oat, fontFamily: FONT, fontSize: 15, fontWeight: 600, cursor: "pointer", opacity: busy || !earlierAt ? 0.45 : 1 }}>
+              <button onClick={finishEarlier} disabled={busy || !earlierValue}
+                style={{ flex: "0 0 auto", minHeight: 48, padding: "0 16px", borderRadius: 12, border: "none", background: C.ink, color: C.oat, fontFamily: FONT, fontSize: 15, fontWeight: 600, cursor: "pointer", opacity: busy || !earlierValue ? 0.45 : 1 }}>
                 Finish then
               </button>
             </div>
